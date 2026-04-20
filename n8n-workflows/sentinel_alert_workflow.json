@@ -1,0 +1,66 @@
+{
+  "name": "SENTINEL Alert Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "sentinel-alert",
+        "responseMode": "onReceived",
+        "responseData": "allEntries"
+      },
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1,
+      "position": [250, 300]
+    },
+    {
+      "parameters": {
+        "functionCode": "const data = items[0].json;\n\nconst message = `🚨 SENTINEL ALERT\\n\\nShipment: ${data.shipment_id}\\nRisk Score: ${data.risk_score}\\nTemperature: ${data.temp_celsius}°C\\nLocation: (${data.lat}, ${data.lng})\\nTimestamp: ${new Date(data.timestamp * 1000).toISOString()}\\n\\nTemp History: ${JSON.stringify(data.temp_history)}\\n\\nAction Required: Review and approve reroute.`;\n\nreturn [{json: {...data, formatted_message: message}}];"
+      },
+      "name": "Format Alert",
+      "type": "n8n-nodes-base.function",
+      "typeVersion": 1,
+      "position": [500, 300]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "phoneNumber": "={{$json.driver_phone || '+91XXXXXXXXXX'}}",
+        "message": "={{$json.formatted_message}}"
+      },
+      "name": "WhatsApp Alert",
+      "type": "n8n-nodes-base.whatsApp",
+      "typeVersion": 1,
+      "position": [750, 200],
+      "disabled": true
+    },
+    {
+      "parameters": {
+        "url": "https://mainnet-api.algonode.cloud/v2/transactions",
+        "method": "POST",
+        "body": "={{JSON.stringify({shipment_id: $json.shipment_id, risk_score: $json.risk_score, timestamp: $json.timestamp})}}"
+      },
+      "name": "Algorand Record",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 1,
+      "position": [750, 400],
+      "disabled": true
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [{"node": "Format Alert", "type": "main", "index": 0}]
+      ]
+    },
+    "Format Alert": {
+      "main": [
+        [
+          {"node": "WhatsApp Alert", "type": "main", "index": 0},
+          {"node": "Algorand Record", "type": "main", "index": 0}
+        ]
+      ]
+    }
+  }
+}
